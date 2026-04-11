@@ -1,0 +1,215 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: raw
+    database: ECOMMERCE
+    description: "Raw data from the Brazilian ecommerce dataset (Olist)."
+    tables:
+      - name: olist_customers
+        description: "Raw customer data with location info."
+      - name: olist_geolocation
+        description: "Raw geolocation data mapping zip codes to lat/lng."
+      - name: olist_order_items
+        description: "Raw order line items linking orders to products and sellers."
+      - name: olist_order_payments
+        description: "Raw payment data with payment type and installments."
+      - name: olist_order_reviews
+        description: "Raw customer reviews for orders."
+      - name: olist_orders
+        description: "Raw order header data with status and timestamps."
+        loaded_at_field: order_purchase_timestamp
+        freshness:
+          warn_after: { count: 24, period: hour }
+          error_after: { count: 48, period: hour }
+      - name: olist_products
+        description: "Raw product catalog with dimensions and category."
+      - name: olist_sellers
+        description: "Raw seller data with location info."
+      - name: olist_category_translation
+        description: "Translation table mapping Portuguese category names to English."
+
+models:
+  - name: stg_orders
+    description: "Cleaned and typed order data with all delivery timestamps."
+    columns:
+      - name: order_id
+        description: "Unique identifier for each order."
+        tests:
+          - not_null
+          - unique
+      - name: customer_id
+        description: "FK to the customer who placed the order."
+        tests:
+          - not_null
+      - name: order_status
+        description: "Current status of the order (delivered, shipped, etc.)."
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['delivered', 'shipped', 'canceled', 'unavailable', 'invoiced', 'processing', 'created', 'approved']
+      - name: order_purchase_timestamp
+        description: "Timestamp when the order was placed."
+        tests:
+          - not_null
+          - not_in_future:
+              severity: warn
+      - name: order_approved_at
+        description: "Timestamp when payment was approved."
+      - name: order_delivered_carrier_date
+        description: "Timestamp when the order was handed to the carrier."
+      - name: order_delivered_customer_date
+        description: "Timestamp when the customer received the order."
+      - name: order_estimated_delivery_date
+        description: "Estimated delivery date shown to customer at purchase."
+
+  - name: stg_customers
+    description: "Cleaned and deduplicated customer data."
+    columns:
+      - name: customer_id
+        description: "Unique identifier per order-customer combination."
+        tests:
+          - not_null
+          - unique
+      - name: customer_unique_id
+        description: "Unique identifier for the customer across multiple orders."
+        tests:
+          - not_null
+      - name: customer_zip_code_prefix
+        description: "First 5 digits of customer zip code."
+      - name: customer_city
+        description: "Customer city name."
+      - name: customer_state
+        description: "Customer state abbreviation."
+
+  - name: stg_products
+    description: "Cleaned product data with English category names and typed dimensions."
+    columns:
+      - name: product_id
+        description: "Unique identifier for each product."
+        tests:
+          - not_null
+          - unique
+      - name: category
+        description: "English product category name."
+      - name: weight_g
+        description: "Product weight in grams."
+      - name: length_cm
+        description: "Product length in centimeters."
+      - name: height_cm
+        description: "Product height in centimeters."
+      - name: width_cm
+        description: "Product width in centimeters."
+
+  - name: stg_payments
+    description: "Cleaned payment data with typed amounts and installments."
+    columns:
+      - name: order_id
+        description: "FK to the order this payment belongs to."
+        tests:
+          - not_null
+      - name: payment_sequential
+        description: "Sequential number of the payment within the order (1st, 2nd, etc.)."
+        tests:
+          - not_null
+      - name: payment_type
+        description: "Payment method used (credit_card, boleto, voucher, debit_card)."
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['credit_card', 'boleto', 'voucher', 'debit_card', 'not_defined']
+      - name: payment_installments
+        description: "Number of installments chosen by the customer."
+      - name: payment_value
+        description: "Payment amount in BRL."
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 100000
+              row_condition: "payment_value is not null"
+
+  - name: stg_order_items
+    description: "Cleaned order line items linking orders to products and sellers."
+    columns:
+      - name: order_item_id
+        description: "Sequential item number within the order."
+        tests:
+          - not_null
+      - name: order_id
+        description: "FK to the parent order."
+        tests:
+          - not_null
+      - name: product_id
+        description: "FK to the product purchased."
+        tests:
+          - not_null
+      - name: seller_id
+        description: "FK to the seller fulfilling this item."
+        tests:
+          - not_null
+      - name: price
+        description: "Item price in BRL."
+        tests:
+          - not_null
+          - is_positive
+      - name: freight_value
+        description: "Shipping cost for this item in BRL."
+        tests:
+          - not_null
+          - is_positive
+
+  - name: stg_reviews
+    description: "Cleaned review data with valid scores. Includes all reviews (with or without comments)."
+    columns:
+      - name: review_id
+        description: "Unique identifier for each review."
+        tests:
+          - not_null
+      - name: order_id
+        description: "FK to the reviewed order."
+        tests:
+          - not_null
+      - name: review_score
+        description: "Customer rating from 1 to 5."
+        tests:
+          - not_null
+          - accepted_values:
+              values: [1, 2, 3, 4, 5]
+      - name: has_comment
+        description: "Whether the review includes a text comment."
+      - name: review_creation_date
+        description: "Timestamp when the review was created."
+      - name: review_answer_timestamp
+        description: "Timestamp when the review was answered."
+
+  - name: stg_sellers
+    description: "Cleaned and deduplicated seller data with normalized city names."
+    columns:
+      - name: seller_id
+        description: "Unique identifier for each seller."
+        tests:
+          - not_null
+          - unique
+      - name: seller_zip_code_prefix
+        description: "First 5 digits of seller zip code."
+      - name: seller_city
+        description: "Seller city name (lowercase, trimmed)."
+      - name: seller_state
+        description: "Seller state abbreviation."
+
+  - name: stg_geolocation
+    description: "Deduplicated geolocation data with one row per zip code prefix."
+    columns:
+      - name: geolocation_zip_code_prefix
+        description: "Zip code prefix (unique after dedup)."
+        tests:
+          - not_null
+          - unique
+      - name: geolocation_lat
+        description: "Latitude coordinate."
+      - name: geolocation_lng
+        description: "Longitude coordinate."
+      - name: geolocation_city
+        description: "City name from geolocation."
+      - name: geolocation_state
+        description: "State abbreviation from geolocation."

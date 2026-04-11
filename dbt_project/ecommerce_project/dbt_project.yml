@@ -1,0 +1,72 @@
+# Name your project! Project names should contain only lowercase characters
+# and underscores. A good package name should reflect your organization's
+# name or the intended use of these models
+name: 'ecommerce_project'
+version: '1.0.0'
+
+# This setting configures which "profile" dbt uses for this project.
+profile: 'ecommerce_project'
+
+# These configurations specify where dbt should look for different types of files.
+# The `model-paths` config, for example, states that models in this project can be
+# found in the "models/" directory. You probably won't need to change these!
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:         # directories to be removed by `dbt clean`
+  - "target"
+
+# Project-level variables — override via CLI: dbt run --vars '{date_spine_start: 2015-01-01}'
+vars:
+  date_spine_start: '2016-01-01'
+  date_spine_end: '2026-12-31'
+  brl_to_usd_rate: 0.20
+
+
+# Configuring models
+# Full documentation: https://docs.getdbt.com/docs/configuring-models
+
+# In this example config, we tell dbt to build all models in the example/
+# directory as views. These settings can be overridden in the individual model
+# files using the `{{ config(...) }}` macro.
+
+
+
+# ...existing code...
+
+models:
+  ecommerce_project:
+    staging:
+      +schema: staging
+      +materialized: view
+      +tags: ['daily']
+    
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+      +tags: ['daily']
+    
+    marts:
+      +schema: mart
+      +materialized: table
+      +tags: ['daily']
+
+on-run-end:
+  - "{{ log('dbt run completed successfully!', info=True) }}"
+
+seeds:
+  ecommerce_project:
+    brazilian_states:
+      +column_types:
+        state_code: varchar(2)
+        state_name: varchar(50)
+        region: varchar(20)
+    brazilian_holidays:
+      +column_types:
+        holiday_date: date
+        holiday_name: varchar(50)
+        holiday_type: varchar(20)

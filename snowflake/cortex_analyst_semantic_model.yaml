@@ -1,0 +1,139 @@
+name: ecommerce_semantic_model
+description: "Ecommerce analytics semantic model for Cortex Analyst"
+
+tables:
+  - name: mart_monthly_revenue_kpis
+    base_table:
+      database: ECOMMERCE
+      schema: MART
+      table: MART_MONTHLY_REVENUE_KPIS
+    description: "Monthly revenue KPIs with growth metrics"
+    dimensions:
+      - name: order_month
+        expr: ORDER_MONTH
+        description: "Month of the orders"
+        data_type: DATE
+    measures:
+      - name: total_revenue
+        expr: TOTAL_REVENUE
+        description: "Total revenue in BRL"
+        data_type: NUMBER
+      - name: total_orders
+        expr: TOTAL_ORDERS
+        description: "Number of orders"
+        data_type: NUMBER
+      - name: avg_order_value
+        expr: AVG_ORDER_VALUE
+        description: "Average order value in BRL"
+        data_type: NUMBER
+      - name: new_customers
+        expr: NEW_CUSTOMERS
+        description: "Count of first-time customers"
+        data_type: NUMBER
+      - name: returning_customers
+        expr: RETURNING_CUSTOMERS
+        description: "Count of repeat customers"
+        data_type: NUMBER
+      - name: revenue_mom_growth
+        expr: REVENUE_MOM_GROWTH_PCT
+        description: "Month-over-month revenue growth percentage"
+        data_type: NUMBER
+
+  - name: mart_category_performance
+    base_table:
+      database: ECOMMERCE
+      schema: MART
+      table: MART_CATEGORY_PERFORMANCE
+    description: "Category-level performance by month"
+    dimensions:
+      - name: category
+        expr: CATEGORY
+        description: "Product category name in English"
+        data_type: TEXT
+      - name: order_month
+        expr: ORDER_MONTH
+        description: "Month of the orders"
+        data_type: DATE
+      - name: season
+        expr: SEASON_BRAZIL
+        description: "Brazilian season (summer, autumn, winter, spring)"
+        data_type: TEXT
+    measures:
+      - name: total_revenue
+        expr: TOTAL_REVENUE
+        description: "Total revenue for this category"
+        data_type: NUMBER
+      - name: total_orders
+        expr: TOTAL_ORDERS
+        description: "Number of orders for this category"
+        data_type: NUMBER
+      - name: avg_review_score
+        expr: AVG_REVIEW_SCORE
+        description: "Average customer review score (1-5)"
+        data_type: NUMBER
+
+  - name: mart_seller_scorecard
+    base_table:
+      database: ECOMMERCE
+      schema: MART
+      table: MART_SELLER_SCORECARD
+    description: "Seller performance scorecard with tiers"
+    dimensions:
+      - name: seller_id
+        expr: SELLER_ID
+        description: "Unique seller identifier"
+        data_type: TEXT
+      - name: seller_state
+        expr: SELLER_STATE
+        description: "Seller's state in Brazil"
+        data_type: TEXT
+      - name: seller_tier
+        expr: SELLER_TIER
+        description: "Seller tier: gold, silver, bronze, at_risk"
+        data_type: TEXT
+    measures:
+      - name: total_revenue
+        expr: TOTAL_REVENUE
+        description: "Seller's total revenue"
+        data_type: NUMBER
+      - name: total_orders
+        expr: TOTAL_ORDERS
+        description: "Seller's total orders"
+        data_type: NUMBER
+      - name: on_time_pct
+        expr: ON_TIME_PCT
+        description: "Percentage of orders delivered on time"
+        data_type: NUMBER
+      - name: avg_review_score
+        expr: AVG_REVIEW_SCORE
+        description: "Average review score for this seller"
+        data_type: NUMBER
+      - name: composite_score
+        expr: COMPOSITE_SCORE
+        description: "Overall seller performance score"
+        data_type: NUMBER
+
+  - name: mart_rfm_analysis
+    base_table:
+      database: ECOMMERCE
+      schema: MART
+      table: MART_RFM_ANALYSIS
+    description: "Customer RFM segmentation analysis"
+    dimensions:
+      - name: rfm_segment
+        expr: RFM_SEGMENT
+        description: "Customer segment: champion, loyal, at_risk, lost, etc."
+        data_type: TEXT
+    measures:
+      - name: recency_days
+        expr: RECENCY_DAYS
+        description: "Days since last purchase"
+        data_type: NUMBER
+      - name: frequency
+        expr: FREQUENCY
+        description: "Number of purchases"
+        data_type: NUMBER
+      - name: monetary
+        expr: MONETARY
+        description: "Total spend in BRL"
+        data_type: NUMBER

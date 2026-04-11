@@ -1,0 +1,13 @@
+USE DATABASE ecommerce;
+USE SCHEMA raw;
+
+CREATE OR REPLACE STAGE olist_stage
+  FILE_FORMAT = ecom_csv_format;
+
+
+
+USE DATABASE ECOMMERCE;
+USE SCHEMA MART;
+
+CREATE OR REPLACE STAGE streamlit_stage
+  DIRECTORY = (ENABLE = TRUE);

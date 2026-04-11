@@ -1,0 +1,91 @@
+version: 2
+
+models:
+  - name: int_order_payments
+    description: "Aggregated payment data per order. Used to avoid fan-out joins in fact_orders."
+    columns:
+      - name: order_id
+        description: "Unique order identifier."
+        tests:
+          - not_null
+          - unique
+      - name: total_payment_value
+        description: "Sum of all payments for this order."
+      - name: distinct_payment_types
+        description: "Count of distinct payment methods used."
+      - name: max_installments
+        description: "Maximum installment count across payment methods."
+      - name: payment_methods
+        description: "Comma-separated list of payment types used."
+
+  - name: int_order_delivery_funnel
+    description: "Breaks down each delivered order into fulfillment stages with duration in hours. Identifies which stage was the bottleneck."
+    columns:
+      - name: order_id
+        description: "Unique order identifier."
+        tests:
+          - not_null
+          - unique
+      - name: hours_to_approve
+        description: "Hours from purchase to payment approval."
+      - name: hours_to_ship
+        description: "Hours from approval to carrier handoff (seller handling time)."
+      - name: hours_in_transit
+        description: "Hours from carrier handoff to customer delivery."
+      - name: hours_total_fulfillment
+        description: "Total hours from purchase to delivery."
+      - name: delivery_status
+        description: "Whether the order was on_time, late, or pending."
+      - name: bottleneck_stage
+        description: "Which stage took the longest: payment_approval, seller_handling, or carrier_transit."
+        tests:
+          - accepted_values:
+              values: ['payment_approval', 'seller_handling', 'carrier_transit']
+
+  - name: int_seller_performance
+    description: "Per-order-item seller SLA compliance. Compares actual carrier handoff date vs. shipping deadline."
+    columns:
+      - name: order_id
+        description: "FK to the order."
+        tests:
+          - not_null
+      - name: order_item_id
+        description: "Line item number within the order."
+        tests:
+          - not_null
+      - name: seller_id
+        description: "FK to the seller who fulfilled this item."
+        tests:
+          - not_null
+      - name: hours_before_deadline
+        description: "Hours remaining before the shipping deadline when the seller actually shipped. Negative means late."
+      - name: seller_ship_status
+        description: "Whether the seller shipped on_time or late relative to the shipping limit."
+        tests:
+          - accepted_values:
+              values: ['on_time', 'late']
+      - name: hours_late
+        description: "Hours past the deadline. Negative means the seller shipped early."
+
+  - name: int_customer_seller_distance
+    description: "Haversine distance (km) between customer and seller zip code coordinates per order line item. Includes distance buckets for aggregation."
+    columns:
+      - name: order_id
+        description: "FK to the order."
+        tests:
+          - not_null
+      - name: order_item_id
+        description: "Line item number within the order."
+        tests:
+          - not_null
+      - name: customer_id
+        description: "FK to the customer."
+      - name: seller_id
+        description: "FK to the seller."
+      - name: distance_km
+        description: "Approximate straight-line distance in km between customer and seller zip codes. NULL if either geolocation is missing."
+      - name: distance_bucket
+        description: "Categorical bucket: local (<50km), regional (50-200km), domestic (200-1000km), long_distance (>1000km), or unknown."
+        tests:
+          - accepted_values:
+              values: ['local (<50km)', 'regional (50-200km)', 'domestic (200-1000km)', 'long_distance (>1000km)', 'unknown']

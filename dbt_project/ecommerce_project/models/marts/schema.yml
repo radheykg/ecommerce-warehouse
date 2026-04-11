@@ -1,0 +1,359 @@
+version: 2
+
+models:
+  - name: fact_orders
+    description: "Grain: one row per order line item. Contains order details, delivery metrics, and payment summary."
+    columns:
+      - name: order_item_sk
+        description: "Surrogate key for order + line item combination."
+        tests:
+          - not_null
+          - unique
+      - name: order_id
+        description: "Natural key for the order."
+        tests:
+          - not_null
+      - name: customer_id
+        description: "FK to the customer dimension."
+        tests:
+          - not_null
+      - name: product_id
+        description: "FK to the product dimension."
+        tests:
+          - not_null
+      - name: seller_id
+        description: "FK to the seller dimension."
+        tests:
+          - not_null
+      - name: order_status
+        description: "Current order status."
+      - name: delivery_status
+        description: "Whether the order arrived on_time, late, or is pending."
+      - name: line_total
+        description: "Price + freight for this line item."
+      - name: delivery_days
+        description: "Actual days from purchase to delivery."
+
+  - name: fact_payments
+    description: "One row per payment record. Links payments to orders and customers."
+    columns:
+      - name: payment_sk
+        description: "Surrogate key for the payment."
+        tests:
+          - not_null
+      - name: order_id
+        description: "FK to the order."
+        tests:
+          - not_null
+      - name: payment_type
+        description: "Payment method used."
+      - name: payment_value
+        description: "Amount paid in BRL."
+
+  - name: dim_customers
+    description: "One row per unique customer. Enriched with order history, spending, and segmentation."
+    config:
+      meta:
+        contains_pii: true
+        owner: analytics
+        refresh_frequency: daily
+    columns:
+      - name: customer_sk
+        description: "Surrogate key for the customer."
+        tests:
+          - not_null
+          - unique
+      - name: customer_unique_id
+        description: "Natural unique identifier for the customer."
+        tests:
+          - not_null
+          - unique
+      - name: total_orders
+        description: "Total number of delivered orders."
+      - name: total_spent
+        description: "Total amount spent across all orders."
+      - name: customer_segment
+        description: "Customer classification: inactive, one_time, or repeat."
+
+  - name: dim_products
+    description: "One row per product. Enriched with sales stats and review scores."
+    columns:
+      - name: product_sk
+        description: "Surrogate key for the product."
+        tests:
+          - not_null
+          - unique
+      - name: product_id
+        description: "Natural key for the product."
+        tests:
+          - not_null
+          - unique
+      - name: category
+        description: "English product category name."
+      - name: volume_cm3
+        description: "Calculated product volume (L x H x W)."
+      - name: total_orders
+        description: "Number of orders containing this product."
+      - name: avg_review_score
+        description: "Average review score for this product."
+
+  - name: dim_sellers
+    description: "One row per seller. Enriched with sales and review metrics."
+    config:
+      tags: ['weekly']
+      meta:
+        owner: operations
+    columns:
+      - name: seller_sk
+        description: "Surrogate key for the seller."
+        tests:
+          - not_null
+          - unique
+      - name: seller_id
+        description: "Natural key for the seller."
+        tests:
+          - not_null
+          - unique
+      - name: total_orders
+        description: "Total orders fulfilled by this seller."
+      - name: total_revenue
+        description: "Total revenue for this seller."
+      - name: avg_review_score
+        description: "Average customer review score."
+
+  - name: dim_reviews
+    description: "One row per review. Enriched with sentiment label and response time."
+    columns:
+      - name: review_sk
+        description: "Surrogate key for the review."
+        tests:
+          - not_null
+          - unique
+      - name: review_id
+        description: "Natural key for the review."
+        tests:
+          - not_null
+      - name: review_score
+        description: "Customer rating (1-5)."
+      - name: review_sentiment
+        description: "Derived sentiment: positive (4-5), neutral (3), negative (1-2)."
+      - name: response_time_hours
+        description: "Hours between review creation and response."
+
+  - name: dim_date
+    description: "Date dimension covering 2016-2019 with calendar attributes and Brazilian seasons."
+    columns:
+      - name: date_key
+        description: "Primary key (the date itself)."
+        tests:
+          - not_null
+          - unique
+      - name: year
+        description: "Calendar year."
+      - name: month
+        description: "Calendar month number."
+      - name: quarter
+        description: "Calendar quarter."
+      - name: is_weekend
+        description: "Whether the date falls on Saturday or Sunday."
+      - name: season_brazil
+        description: "Southern hemisphere season (Summer, Autumn, Winter, Spring)."
+
+  - name: mart_rfm_analysis
+    description: "RFM (Recency, Frequency, Monetary) customer segmentation. Each customer is scored 1-5 on three dimensions and assigned a business-friendly segment."
+    columns:
+      - name: customer_unique_id
+        description: "Natural unique identifier for the customer."
+        tests:
+          - not_null
+          - unique
+      - name: recency_days
+        description: "Days since the customer's last order (relative to max date in dataset)."
+      - name: frequency
+        description: "Total number of delivered orders."
+      - name: monetary
+        description: "Total lifetime spend in BRL."
+      - name: r_score
+        description: "Recency score 1-5 (5 = most recent)."
+      - name: f_score
+        description: "Frequency score 1-5 (5 = most orders)."
+      - name: m_score
+        description: "Monetary score 1-5 (5 = highest spend)."
+      - name: rfm_combined
+        description: "Three-digit combined score (e.g., 555 = best, 111 = worst)."
+      - name: rfm_segment
+        description: "Business segment: champions, loyal_customers, at_risk, lost, etc."
+        tests:
+          - accepted_values:
+              values: ['champions', 'potential_loyalists', 'new_customers', 'loyal_customers', 'big_spenders', 'at_risk', 'cant_lose_them', 'hibernating', 'lost', 'needs_attention']
+
+  - name: mart_cohort_retention
+    description: "Monthly cohort retention matrix. Tracks what % of customers from each cohort returned in subsequent months."
+    columns:
+      - name: cohort_month
+        description: "The month of the customer's first purchase (defines the cohort)."
+        tests:
+          - not_null
+      - name: months_since_first_order
+        description: "Number of months elapsed since the cohort month. 0 = the first month itself."
+        tests:
+          - not_null
+      - name: activity_month
+        description: "The calendar month in which activity occurred."
+      - name: cohort_size
+        description: "Total number of unique customers in this cohort."
+      - name: active_customers
+        description: "Number of cohort customers who made a purchase in this specific month."
+      - name: retention_rate_pct
+        description: "Percentage of the cohort that was active: (active_customers / cohort_size) * 100."
+
+  - name: mart_monthly_revenue_kpis
+    description: "Monthly business KPIs: revenue, orders, AOV, new vs returning customers, MoM growth, 3-month moving averages, and cumulative totals."
+    columns:
+      - name: order_month
+        description: "Calendar month (first day of month)."
+        tests:
+          - not_null
+          - unique
+      - name: total_orders
+        description: "Number of delivered orders this month."
+      - name: total_customers
+        description: "Unique customers who placed delivered orders."
+      - name: new_customers
+        description: "Customers making their first-ever purchase this month."
+      - name: returning_customers
+        description: "Customers who had purchased before this month."
+      - name: gross_revenue
+        description: "Sum of item prices (excl. freight) in BRL."
+      - name: total_revenue
+        description: "Sum of item prices + freight in BRL."
+      - name: avg_order_value
+        description: "Average order total (price + freight) per order."
+      - name: revenue_mom_growth_pct
+        description: "Month-over-month revenue growth percentage. NULL for the first month."
+      - name: orders_mom_growth_pct
+        description: "Month-over-month order count growth percentage."
+      - name: revenue_3m_moving_avg
+        description: "3-month trailing moving average of total revenue."
+      - name: orders_3m_moving_avg
+        description: "3-month trailing moving average of order count."
+      - name: cumulative_revenue
+        description: "Running total of revenue from the beginning."
+      - name: cumulative_orders
+        description: "Running total of orders from the beginning."
+
+  - name: mart_product_affinity
+    description: "Market basket analysis at the category level. Shows which product categories are frequently bought together, with support, confidence, and lift metrics."
+    columns:
+      - name: category_a
+        description: "First product category in the pair (alphabetically)."
+        tests:
+          - not_null
+      - name: category_b
+        description: "Second product category in the pair."
+        tests:
+          - not_null
+      - name: co_occurrence_count
+        description: "Number of orders where both categories appeared."
+      - name: support_pct
+        description: "Percentage of all orders containing this pair. Measures overall frequency."
+      - name: confidence_a_to_b_pct
+        description: "Of customers who bought category A, what % also bought B."
+      - name: confidence_b_to_a_pct
+        description: "Of customers who bought category B, what % also bought A."
+      - name: lift
+        description: "Lift > 1 means the pair is bought together more often than expected by chance. Lift = 1 means independent. Lift < 1 means they repel each other."
+
+  - name: mart_seller_scorecard
+    description: "Composite seller scorecard combining revenue, shipping SLA, review quality, and order volume. Assigns each seller a weighted score and tier (gold/silver/bronze/at_risk)."
+    columns:
+      - name: seller_id
+        description: "Unique seller identifier."
+        tests:
+          - not_null
+          - unique
+      - name: total_orders
+        description: "Total delivered orders fulfilled."
+      - name: total_revenue
+        description: "Lifetime revenue in BRL."
+      - name: on_time_pct
+        description: "Percentage of shipments sent before the shipping deadline."
+      - name: avg_review_score
+        description: "Average customer review score (1-5)."
+      - name: avg_customer_distance_km
+        description: "Average distance to customers in km."
+      - name: revenue_score
+        description: "Revenue percentile rank (0-100)."
+      - name: sla_score
+        description: "Shipping SLA percentile rank (0-100)."
+      - name: review_score
+        description: "Review quality percentile rank (0-100)."
+      - name: volume_score
+        description: "Order volume percentile rank (0-100)."
+      - name: composite_score
+        description: "Weighted composite: Revenue 25% + SLA 30% + Reviews 30% + Volume 15%."
+      - name: seller_tier
+        description: "gold (>=75), silver (>=50), bronze (>=25), at_risk (<25)."
+        tests:
+          - accepted_values:
+              values: ['gold', 'silver', 'bronze', 'at_risk']
+
+  - name: mart_category_performance
+    description: "Monthly product category performance with revenue trends, review quality, MoM growth, revenue ranking, and seasonality via dim_date."
+    columns:
+      - name: category
+        description: "English product category name."
+        tests:
+          - not_null
+      - name: order_month
+        description: "Calendar month (first day of month)."
+        tests:
+          - not_null
+      - name: quarter
+        description: "Calendar quarter from dim_date."
+      - name: season_brazil
+        description: "Brazilian season from dim_date."
+      - name: total_orders
+        description: "Delivered orders containing this category."
+      - name: total_items_sold
+        description: "Total line items sold in this category."
+      - name: active_sellers
+        description: "Distinct sellers who sold this category this month."
+      - name: total_revenue
+        description: "Sum of price + freight in BRL."
+      - name: avg_review_score
+        description: "Average review score for orders in this category."
+      - name: revenue_mom_growth_pct
+        description: "Month-over-month revenue growth % per category."
+      - name: revenue_rank
+        description: "Category ranking by revenue within each month (1 = top category)."
+      - name: revenue_share_pct
+        description: "This category's percentage of total monthly revenue."
+      - name: revenue_3m_moving_avg
+        description: "3-month trailing moving average of category revenue."
+
+exposures:
+  - name: ecommerce_revenue_dashboard
+    type: dashboard
+    maturity: low
+    description: "Weekly revenue and delivery performance dashboard."
+    owner:
+      name: Gunjan
+      email: gunjan@example.com
+    depends_on:
+      - ref('fact_orders')
+      - ref('dim_customers')
+      - ref('dim_products')
+      - ref('dim_date')
+
+  - name: seller_performance_report
+    type: analysis
+    maturity: low
+    description: "Monthly seller performance and review analysis."
+    owner:
+      name: Gunjan
+      email: gunjan@example.com
+    depends_on:
+      - ref('fact_orders')
+      - ref('dim_sellers')
+      - ref('dim_reviews')
